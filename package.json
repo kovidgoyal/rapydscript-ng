@@ -30,7 +30,7 @@
     "url": "https://github.com/kovidgoyal/rapydscript-ng.git"
   },
   "dependencies": {
-    "terser": ">=5.49.0"
+    "terser": ">=5.51.3"
   },
   "optionalDependencies": {
     "v8-profiler": ">= 5.2.9"
