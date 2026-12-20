@@ -521,7 +521,10 @@ def create_parser_ctx(
                     continue
 
                 # recursive descent into conditional, loop and exception bodies
-                for option in ('body', 'alternative', 'bcatch', 'condition'):
+                for option in (
+                    'body', 'alternative', 'bcatch', 'belse', 'bfinally',
+                    'condition'
+                ):
                     opt = stmt[option]
                     if opt:
                         extend(scan_for_local_vars(opt))
@@ -589,7 +592,9 @@ def create_parser_ctx(
                     for vardef in stmt.definitions:
                         vars.push(vardef.name.name)
 
-                for option in ('body', 'alternative'):
+                for option in (
+                    'body', 'alternative', 'bcatch', 'belse', 'bfinally'
+                ):
                     nonlocal vars
                     opt = stmt[option]
                     if opt:

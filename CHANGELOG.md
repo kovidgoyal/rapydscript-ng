@@ -29,6 +29,9 @@ version 0.8.8
     to undeclared variables instead of creating class variables
   * Fix ``for`` loops in a class body assigning their loop variables to
     undeclared variables instead of creating class variables
+  * Fix variables first assigned inside the ``else`` or ``finally`` block of
+    a ``try`` statement, including ``for`` loop variables, not being declared
+    as local variables, causing a ``ReferenceError`` in strict mode
 
 version 0.8.7
 ===============

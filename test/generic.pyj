@@ -445,6 +445,28 @@ assrt.deepEqual(else_with_finally(), ['ok', 'el', 'fi'])
 assrt.deepEqual(else_with_finally(True), ['ex', 'fi'])
 assrt.deepEqual(exc_in_else(), ['ok', 'fi', 'ex'])
 
+# variables assigned in else and finally blocks must be local
+
+tev, tfv, tfl = 'module', 'module', 'module'
+def try_locals():
+    ans = []
+    try:
+        ans.push('ok')
+    except:
+        pass
+    else:
+        tev = 'else'
+        ans.push(tev)
+    finally:
+        tfv = 'finally'
+        ans.push(tfv)
+        for tfl in ['loop']:
+            ans.push(tfl)
+    return ans
+
+assrt.deepEqual(try_locals(), ['ok', 'else', 'finally', 'loop'])
+assrt.deepEqual([tev, tfv, tfl], ['module', 'module', 'module'])
+
 # Existential operator
 
 assrt.ok(not gfsgs?)
