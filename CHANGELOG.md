@@ -1,3 +1,8 @@
+version 0.8.9
+===============
+  * Fix ``rapydscript web-repl-export`` failing when the source checkout is
+    not on the ``master`` branch, such as a detached HEAD or packed refs
+
 version 0.8.8
 ===============
   * Fix ``random.randint()`` returning out of range or biased values for

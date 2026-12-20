@@ -9,6 +9,59 @@ import fs from 'fs';
 import path from 'path';
 import * as utils from './utils.mjs';
 
+async function resolve_git_dir(base_path) {
+    // .git may be a directory or, for worktrees/submodules, a file containing "gitdir: <path>"
+    var dot_git = path.join(base_path, '.git');
+    var s = await fs.promises.stat(dot_git);
+    if (s.isDirectory()) return dot_git;
+    var m = /^gitdir:\s*(.+?)\s*$/m.exec(await fs.promises.readFile(dot_git, 'utf-8'));
+    if (!m) throw new Error('Could not parse gitdir from: ' + dot_git);
+    return path.resolve(base_path, m[1]);
+}
+
+async function read_ref(git_dirs, ref) {
+    for (const d of git_dirs) {
+        try {
+            return (await fs.promises.readFile(path.join(d, ref), 'utf-8')).trim();
+        } catch (e) {
+            if (e.code !== 'ENOENT') throw e;
+        }
+        var packed;
+        try {
+            packed = await fs.promises.readFile(path.join(d, 'packed-refs'), 'utf-8');
+        } catch (e) {
+            if (e.code !== 'ENOENT') throw e;
+            continue;
+        }
+        for (const line of packed.split('\n')) {
+            var parts = line.trim().split(' ');
+            if (parts.length === 2 && parts[1] === ref) return parts[0];
+        }
+    }
+    return null;
+}
+
+async function read_head_commit_sha(base_path) {
+    var git_dir = await resolve_git_dir(base_path);
+    var git_dirs = [git_dir];
+    try {
+        // Linked worktrees store shared refs in the common dir
+        var common = (await fs.promises.readFile(path.join(git_dir, 'commondir'), 'utf-8')).trim();
+        git_dirs.push(path.resolve(git_dir, common));
+    } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+    }
+    var head = (await fs.promises.readFile(path.join(git_dir, 'HEAD'), 'utf-8')).trim();
+    // Follow symbolic refs; a detached HEAD (e.g. a CI tag checkout) contains the SHA directly
+    for (var i = 0; i < 10 && head.startsWith('ref:'); i++) {
+        var ref = head.slice(4).trim();
+        head = await read_ref(git_dirs, ref);
+        if (!head) throw new Error('Could not resolve git ref: ' + ref + ' in ' + git_dir);
+    }
+    if (!/^[0-9a-f]{40,64}$/.test(head)) throw new Error('Could not determine commit SHA of HEAD in ' + git_dir + ', got: ' + head);
+    return head;
+}
+
 export default async function run_web_repl_export(base_path, lib_path, argv) {
     if (globalThis.__rapydscript_embedded__) {
         console.error('web-repl-export requires the full source repository and cannot run from a standalone binary.');
@@ -21,7 +74,7 @@ export default async function run_web_repl_export(base_path, lib_path, argv) {
     }
 
     var meta = JSON.parse(await fs.promises.readFile(path.join(base_path, 'package.json'), 'utf-8'));
-    var commit_sha = (await fs.promises.readFile(path.join(base_path, '.git', 'refs', 'heads', 'master'), 'utf-8')).trim();
+    var commit_sha = await read_head_commit_sha(base_path);
 
     var manifest = {}, total = 0;
     for (const x of ['compiler.js', 'baselib-plain-pretty.js']) {
