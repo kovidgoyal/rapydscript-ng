@@ -8686,6 +8686,59 @@ return this.__repr__();
             __module__ : {value: "ast"}
         });
 
+        function is_repeatable(node) {
+            if (is_node_type(node, AST_Unary)) {
+                return node.operator === "-" && is_node_type(node.expression, AST_Number);
+            }
+            return is_node_type(node, AST_SymbolRef) || is_node_type(node, AST_This) || is_node_type(node, AST_Number) || is_node_type(node, AST_String);
+        };
+        if (!is_repeatable.__argnames__) Object.defineProperties(is_repeatable, {
+            __argnames__ : {value: ["node"]},
+            __module__ : {value: "ast"}
+        });
+
+        function is_desugared_aug_assign(node) {
+            if (is_node_type(node, AST_ItemAccess)) {
+                return bool(node.assignment) && node.assign_operator.length > 0;
+            }
+            return is_node_type(node, AST_Assign) && (node.operator === "//=" || node.operator === "**=");
+        };
+        if (!is_desugared_aug_assign.__argnames__) Object.defineProperties(is_desugared_aug_assign, {
+            __argnames__ : {value: ["node"]},
+            __module__ : {value: "ast"}
+        });
+
+        function aug_assign_temps(node) {
+            var ans, target;
+            ans = (function(){
+                var ρσ_d = Object.create(null);
+                ρσ_d["obj"] = null;
+                ρσ_d["key"] = null;
+                return ρσ_d;
+            }).call(this);
+            if (!is_desugared_aug_assign(node)) {
+                return ans;
+            }
+            target = (is_node_type(node, AST_ItemAccess)) ? node : node.left;
+            if (!((is_node_type(target, AST_Dot) || is_node_type(target, AST_Sub) || is_node_type(target, AST_ItemAccess)))) {
+                return ans;
+            }
+            if (!is_repeatable(target.expression)) {
+                ans.obj = "ρσ_aug_obj";
+            }
+            if (is_node_type(target, AST_Dot)) {
+                return ans;
+            }
+            if (!is_repeatable(target.property)) {
+                ans.key = "ρσ_aug_key";
+            }
+            return ans;
+        };
+        if (!aug_assign_temps.__argnames__) Object.defineProperties(aug_assign_temps, {
+            __argnames__ : {value: ["node"]},
+            __module__ : {value: "ast"}
+        });
+
         ρσ_modules.ast.is_node_type = is_node_type;
         ρσ_modules.ast.AST = AST;
         ρσ_modules.ast.AST_Token = AST_Token;
@@ -8793,6 +8846,9 @@ return this.__repr__();
         ρσ_modules.ast.TreeWalker = TreeWalker;
         ρσ_modules.ast.Found = Found;
         ρσ_modules.ast.has_calls = has_calls;
+        ρσ_modules.ast.is_repeatable = is_repeatable;
+        ρσ_modules.ast.is_desugared_aug_assign = is_desugared_aug_assign;
+        ρσ_modules.ast.aug_assign_temps = aug_assign_temps;
     })();
 
     (function(){
@@ -9393,9 +9449,11 @@ return this.__repr__();
         var AST_BaseCall = ρσ_modules.ast.AST_BaseCall;
         var AST_Binary = ρσ_modules.ast.AST_Binary;
         var AST_Conditional = ρσ_modules.ast.AST_Conditional;
+        var AST_Dot = ρσ_modules.ast.AST_Dot;
         var AST_ItemAccess = ρσ_modules.ast.AST_ItemAccess;
         var AST_Number = ρσ_modules.ast.AST_Number;
         var AST_Object = ρσ_modules.ast.AST_Object;
+        var AST_PropAccess = ρσ_modules.ast.AST_PropAccess;
         var AST_Return = ρσ_modules.ast.AST_Return;
         var AST_Seq = ρσ_modules.ast.AST_Seq;
         var AST_Set = ρσ_modules.ast.AST_Set;
@@ -9406,6 +9464,8 @@ return this.__repr__();
         var AST_Symbol = ρσ_modules.ast.AST_Symbol;
         var AST_SymbolRef = ρσ_modules.ast.AST_SymbolRef;
         var AST_Unary = ρσ_modules.ast.AST_Unary;
+        var aug_assign_temps = ρσ_modules.ast.aug_assign_temps;
+        var is_desugared_aug_assign = ρσ_modules.ast.is_desugared_aug_assign;
         var is_node_type = ρσ_modules.ast.is_node_type;
 
         var unpack_tuple = ρσ_modules["output.loops"].unpack_tuple;
@@ -9481,28 +9541,144 @@ return this.__repr__();
         });
 
         function print_rich_getitem(self, output) {
-            var func, asg, as_op;
+            var func;
+            if (is_desugared_aug_assign(self)) {
+                print_desugared_aug_assign(self, self, self.assign_operator, self.assignment, output);
+                return;
+            }
             func = "ρσ_" + ((self.assignment) ? "setitem" : "getitem");
             output.print(func + "(");
             [self.expression.print(output), output.comma(), self.property.print(output)];
             if (self.assignment) {
                 output.comma();
-                asg = self.assignment;
-                as_op = self.assign_operator;
-                if (as_op.length > 0) {
-                    self.assignment = null;
-                    print_rich_getitem(self, output);
-                    self.assignment = asg;
-                    output.space();
-                    output.print(as_op);
-                    output.space();
-                }
                 self.assignment.print(output);
             }
             output.print(")");
         };
         if (!print_rich_getitem.__argnames__) Object.defineProperties(print_rich_getitem, {
             __argnames__ : {value: ["self", "output"]},
+            __module__ : {value: "output.operators"}
+        });
+
+        function print_aug_temp(name, value, output) {
+            output.assign(name);
+            if (is_node_type(value, AST_Seq)) {
+                output.with_parens((function() {
+                    var ρσ_anonfunc = function () {
+                        value.print(output);
+                    };
+                    if (!ρσ_anonfunc.__module__) Object.defineProperties(ρσ_anonfunc, {
+                        __module__ : {value: "output.operators"}
+                    });
+                    return ρσ_anonfunc;
+                })());
+            } else {
+                value.print(output);
+            }
+            output.comma();
+        };
+        if (!print_aug_temp.__argnames__) Object.defineProperties(print_aug_temp, {
+            __argnames__ : {value: ["name", "value", "output"]},
+            __module__ : {value: "output.operators"}
+        });
+
+        function print_aug_temps(target, temps, output) {
+            var obj, prop;
+            if (!is_node_type(target, AST_PropAccess)) {
+                return target;
+            }
+            obj = target.expression;
+            prop = target.property;
+            if (temps.obj) {
+                print_aug_temp(temps.obj, obj, output);
+                obj = new AST_SymbolRef((function(){
+                    var ρσ_d = Object.create(null);
+                    ρσ_d["name"] = temps.obj;
+                    return ρσ_d;
+                }).call(this));
+            }
+            if (temps.key) {
+                if (is_node_type(target, AST_Sub)) {
+                    output.assign(temps.key);
+                    output.print("ρσ_bound_index(");
+                    [target.property.print(output), output.comma(), obj.print(output)];
+                    [output.print(")"), output.comma()];
+                } else {
+                    print_aug_temp(temps.key, prop, output);
+                }
+                prop = new AST_SymbolRef((function(){
+                    var ρσ_d = Object.create(null);
+                    ρσ_d["name"] = temps.key;
+                    return ρσ_d;
+                }).call(this));
+            }
+            if (is_node_type(target, AST_Dot)) {
+                return new AST_Dot((function(){
+                    var ρσ_d = Object.create(null);
+                    ρσ_d["expression"] = obj;
+                    ρσ_d["property"] = prop;
+                    return ρσ_d;
+                }).call(this));
+            }
+            if (is_node_type(target, AST_Sub)) {
+                return new AST_Sub((function(){
+                    var ρσ_d = Object.create(null);
+                    ρσ_d["expression"] = obj;
+                    ρσ_d["property"] = prop;
+                    return ρσ_d;
+                }).call(this));
+            }
+            return new AST_ItemAccess((function(){
+                var ρσ_d = Object.create(null);
+                ρσ_d["expression"] = obj;
+                ρσ_d["property"] = prop;
+                ρσ_d["assignment"] = null;
+                ρσ_d["assign_operator"] = "";
+                return ρσ_d;
+            }).call(this));
+        };
+        if (!print_aug_temps.__argnames__) Object.defineProperties(print_aug_temps, {
+            __argnames__ : {value: ["target", "temps", "output"]},
+            __module__ : {value: "output.operators"}
+        });
+
+        function print_desugared_aug_assign(self, target, op, value, output) {
+            var temps, uses_temps;
+            temps = aug_assign_temps(self);
+            uses_temps = bool(temps.obj || temps.key);
+            function body() {
+                var reader, new_value;
+                reader = print_aug_temps(target, temps, output);
+                new_value = new AST_Binary((function(){
+                    var ρσ_d = Object.create(null);
+                    ρσ_d["left"] = reader;
+                    ρσ_d["operator"] = op;
+                    ρσ_d["right"] = value;
+                    return ρσ_d;
+                }).call(this));
+                if (is_node_type(reader, AST_ItemAccess)) {
+                    output.print("ρσ_setitem(");
+                    [reader.expression.print(output), output.comma()];
+                    [reader.property.print(output), output.comma()];
+                    new_value.print(output);
+                    output.print(")");
+                } else {
+                    output.assign(reader);
+                    new_value.print(output);
+                }
+            };
+            if (!body.__module__) Object.defineProperties(body, {
+                __module__ : {value: "output.operators"}
+            });
+
+            if (uses_temps && !is_node_type(output.parent(), AST_SimpleStatement)) {
+                output.with_parens(body);
+            } else {
+                body();
+            }
+        };
+        if (!print_desugared_aug_assign.__argnames__) Object.defineProperties(print_desugared_aug_assign, {
+            __argnames__ : {value: ["self", "target", "op", "value", "output"]},
             __module__ : {value: "output.operators"}
         });
 
@@ -9547,6 +9723,8 @@ return this.__repr__();
             output.print(op);
             if (/^[a-z]/i.test(op)) {
                 output.space();
+            } else if (op === "-" || op === "+") {
+                output.might_need_space = true;
             }
             if (self.parenthesized) {
                 output.with_parens((function() {
@@ -9709,10 +9887,6 @@ return this.__repr__();
                 })());
             } else if (self.operator === "**") {
                 left = self.left;
-                if (is_node_type(self.left, AST_Unary) && !self.left.parenthesized) {
-                    left = self.left.expression;
-                    output.print(self.left.operator);
-                }
                 if (output.options.js_version > 6) {
                     [output.print("(("), left.print(output), output.spaced(")", "**", "("), self.right.print(output), 
                     output.print("))")];
@@ -9846,22 +10020,8 @@ return this.__repr__();
 
         function print_assign(self, output) {
             var ρσ_unpack, left_hand_sides, rhs, is_compound_assign, lhs, temp_rhs;
-            if (self.operator === "//=") {
-                output.assign(self.left);
-                output.print("Math.floor");
-                output.with_parens((function() {
-                    var ρσ_anonfunc = function () {
-                        self.left.print(output);
-                        output.space();
-                        output.print("/");
-                        output.space();
-                        self.right.print(output);
-                    };
-                    if (!ρσ_anonfunc.__module__) Object.defineProperties(ρσ_anonfunc, {
-                        __module__ : {value: "output.operators"}
-                    });
-                    return ρσ_anonfunc;
-                })());
+            if (is_desugared_aug_assign(self)) {
+                print_desugared_aug_assign(self, self.left, self.operator.slice(0, -1), self.right, output);
                 return;
             }
             if (self.operator === "=" && self.is_chained()) {
@@ -9987,6 +10147,9 @@ return this.__repr__();
         ρσ_modules["output.operators"].print_getattr = print_getattr;
         ρσ_modules["output.operators"].print_getitem = print_getitem;
         ρσ_modules["output.operators"].print_rich_getitem = print_rich_getitem;
+        ρσ_modules["output.operators"].print_aug_temp = print_aug_temp;
+        ρσ_modules["output.operators"].print_aug_temps = print_aug_temps;
+        ρσ_modules["output.operators"].print_desugared_aug_assign = print_desugared_aug_assign;
         ρσ_modules["output.operators"].print_splice_assignment = print_splice_assignment;
         ρσ_modules["output.operators"].print_delete = print_delete;
         ρσ_modules["output.operators"].print_unary_prefix = print_unary_prefix;
@@ -12657,7 +12820,7 @@ return this.__repr__();
         }).call(this);
         HEX_PAT = /[a-fA-F0-9]/;
         NAME_PAT = /[a-zA-Z ]/;
-        OPERATORS = make_predicate([ "in", "instanceof", "typeof", "new", "void", "del", "+", "-", "not", "~", "&", "|", "^", "**", "*", "//", "/", "%", ">>", "<<", ">>>", "<", ">", "<=", ">=", "==", "is", "!=", "=", "+=", "-=", "//=", "/=", "*=", "%=", ">>=", "<<=", ">>>=", "|=", "^=", "&=", "and", "or", "@", "->" ]);
+        OPERATORS = make_predicate([ "in", "instanceof", "typeof", "new", "void", "del", "+", "-", "not", "~", "&", "|", "^", "**", "*", "//", "/", "%", ">>", "<<", ">>>", "<", ">", "<=", ">=", "==", "is", "!=", "=", "+=", "-=", "//=", "**=", "/=", "*=", "%=", ">>=", "<<=", ">>>=", "|=", "^=", "&=", "and", "or", "@", "->" ]);
         OP_MAP = (function(){
             var ρσ_d = Object.create(null);
             ρσ_d["or"] = "||";
@@ -13779,6 +13942,7 @@ return this.__repr__();
         var AST_Await = ρσ_modules.ast.AST_Await;
         var AST_Assert = ρσ_modules.ast.AST_Assert;
         var AST_Existential = ρσ_modules.ast.AST_Existential;
+        var aug_assign_temps = ρσ_modules.ast.aug_assign_temps;
         var is_node_type = ρσ_modules.ast.is_node_type;
         var TreeWalker = ρσ_modules.ast.TreeWalker;
 
@@ -13795,7 +13959,7 @@ return this.__repr__();
         var has_prop = ρσ_modules.utils.has_prop;
         var cache_file_name = ρσ_modules.utils.cache_file_name;
 
-        COMPILER_VERSION = "0ddd9caa3500d803df94f42e79dc3350cddf851a";
+        COMPILER_VERSION = "c2b515ff169ea27833cfc78db558b36115163249";
         PYTHON_FLAGS = (function(){
             var ρσ_d = Object.create(null);
             ρσ_d["dict_literals"] = true;
@@ -13911,16 +14075,53 @@ return this.__repr__();
         }).call(this);
         COMMON_STATIC = static_predicate("call apply bind toString");
         FORBIDDEN_CLASS_VARS = "prototype constructor".split(" ");
+        function assignment_target_names(target) {
+            if (is_node_type(target, AST_SymbolRef)) {
+                return [ target ];
+            }
+            if (is_node_type(target, AST_Seq)) {
+                target = new AST_Array((function(){
+                    var ρσ_d = Object.create(null);
+                    ρσ_d["elements"] = target.to_array();
+                    return ρσ_d;
+                }).call(this));
+            }
+            if (is_node_type(target, AST_Array)) {
+                return all_assignment_target_names(target.elements);
+            }
+            return [];
+        };
+        if (!assignment_target_names.__argnames__) Object.defineProperties(assignment_target_names, {
+            __argnames__ : {value: ["target"]},
+            __module__ : {value: "parse"}
+        });
+
+        function all_assignment_target_names(targets) {
+            var ans, target;
+            ans = [];
+            var ρσ_Iter82 = targets;
+            ρσ_Iter82 = ((typeof ρσ_Iter82[Symbol.iterator] === "function") ? (ρσ_Iter82 instanceof Map ? ρσ_Iter82.keys() : ρσ_Iter82) : Object.keys(ρσ_Iter82));
+            for (var ρσ_Index82 of ρσ_Iter82) {
+                target = ρσ_Index82;
+                ans = ans.concat(assignment_target_names(target));
+            }
+            return ans;
+        };
+        if (!all_assignment_target_names.__argnames__) Object.defineProperties(all_assignment_target_names, {
+            __argnames__ : {value: ["targets"]},
+            __module__ : {value: "parse"}
+        });
+
         UNARY_PREFIX = make_predicate("typeof void delete ~ - + ! @");
-        ASSIGNMENT = make_predicate("= += -= /= //= *= %= >>= <<= >>>= |= ^= &=");
+        ASSIGNMENT = make_predicate("= += -= /= //= **= *= %= >>= <<= >>>= |= ^= &=");
         PRECEDENCE = (function() {
             var ρσ_anonfunc = function (a, ret) {
                 var b, j, i;
-                for (var ρσ_Index82 = 0; ρσ_Index82 < a.length; ρσ_Index82++) {
-                    i = ρσ_Index82;
+                for (var ρσ_Index83 = 0; ρσ_Index83 < a.length; ρσ_Index83++) {
+                    i = ρσ_Index83;
                     b = a[(typeof i === "number" && i < 0) ? a.length + i : i];
-                    for (var ρσ_Index83 = 0; ρσ_Index83 < b.length; ρσ_Index83++) {
-                        j = ρσ_Index83;
+                    for (var ρσ_Index84 = 0; ρσ_Index84 < b.length; ρσ_Index84++) {
+                        j = ρσ_Index84;
                         ret[ρσ_bound_index(b[(typeof j === "number" && j < 0) ? b.length + j : j], ret)] = i + 1;
                     }
                 }
@@ -13994,10 +14195,10 @@ return this.__repr__();
                     continue;
                 }
                 seen[(typeof node === "number" && node < 0) ? seen.length + node : node] = true;
-                var ρσ_Iter84 = Object.keys(import_waits[(typeof node === "number" && node < 0) ? import_waits.length + node : node]);
-                ρσ_Iter84 = ((typeof ρσ_Iter84[Symbol.iterator] === "function") ? (ρσ_Iter84 instanceof Map ? ρσ_Iter84.keys() : ρσ_Iter84) : Object.keys(ρσ_Iter84));
-                for (var ρσ_Index84 of ρσ_Iter84) {
-                    nxt = ρσ_Index84;
+                var ρσ_Iter85 = Object.keys(import_waits[(typeof node === "number" && node < 0) ? import_waits.length + node : node]);
+                ρσ_Iter85 = ((typeof ρσ_Iter85[Symbol.iterator] === "function") ? (ρσ_Iter85 instanceof Map ? ρσ_Iter85.keys() : ρσ_Iter85) : Object.keys(ρσ_Iter85));
+                for (var ρσ_Index85 of ρσ_Iter85) {
+                    nxt = ρσ_Index85;
                     stack.push(nxt);
                 }
             }
@@ -14187,10 +14388,10 @@ return this.__repr__();
                 var ans, opt, x, obj;
                 ans = [];
                 if (Array.isArray(body)) {
-                    var ρσ_Iter85 = body;
-                    ρσ_Iter85 = ((typeof ρσ_Iter85[Symbol.iterator] === "function") ? (ρσ_Iter85 instanceof Map ? ρσ_Iter85.keys() : ρσ_Iter85) : Object.keys(ρσ_Iter85));
-                    for (var ρσ_Index85 of ρσ_Iter85) {
-                        obj = ρσ_Index85;
+                    var ρσ_Iter86 = body;
+                    ρσ_Iter86 = ((typeof ρσ_Iter86[Symbol.iterator] === "function") ? (ρσ_Iter86 instanceof Map ? ρσ_Iter86.keys() : ρσ_Iter86) : Object.keys(ρσ_Iter86));
+                    for (var ρσ_Index86 of ρσ_Iter86) {
+                        obj = ρσ_Index86;
                         if (is_node_type(obj, AST_Function) || is_node_type(obj, AST_Class)) {
                             if (obj.name) {
                                 ans.push(obj.name.name);
@@ -14201,10 +14402,10 @@ return this.__repr__();
                             if (is_node_type(obj, AST_Scope)) {
                                 continue;
                             }
-                            var ρσ_Iter86 = [ "body", "alternative" ];
-                            ρσ_Iter86 = ((typeof ρσ_Iter86[Symbol.iterator] === "function") ? (ρσ_Iter86 instanceof Map ? ρσ_Iter86.keys() : ρσ_Iter86) : Object.keys(ρσ_Iter86));
-                            for (var ρσ_Index86 of ρσ_Iter86) {
-                                x = ρσ_Index86;
+                            var ρσ_Iter87 = [ "body", "alternative" ];
+                            ρσ_Iter87 = ((typeof ρσ_Iter87[Symbol.iterator] === "function") ? (ρσ_Iter87 instanceof Map ? ρσ_Iter87.keys() : ρσ_Iter87) : Object.keys(ρσ_Iter87));
+                            for (var ρσ_Index87 of ρσ_Iter87) {
+                                x = ρσ_Index87;
                                 opt = obj[(typeof x === "number" && x < 0) ? obj.length + x : x];
                                 if (opt) {
                                     ans = ans.concat(scan_for_top_level_callables(opt));
@@ -14231,10 +14432,10 @@ return this.__repr__();
             function scan_for_classes(body) {
                 var ans, obj;
                 ans = Object.create(null);
-                var ρσ_Iter87 = body;
-                ρσ_Iter87 = ((typeof ρσ_Iter87[Symbol.iterator] === "function") ? (ρσ_Iter87 instanceof Map ? ρσ_Iter87.keys() : ρσ_Iter87) : Object.keys(ρσ_Iter87));
-                for (var ρσ_Index87 of ρσ_Iter87) {
-                    obj = ρσ_Index87;
+                var ρσ_Iter88 = body;
+                ρσ_Iter88 = ((typeof ρσ_Iter88[Symbol.iterator] === "function") ? (ρσ_Iter88 instanceof Map ? ρσ_Iter88.keys() : ρσ_Iter88) : Object.keys(ρσ_Iter88));
+                for (var ρσ_Index88 of ρσ_Iter88) {
+                    obj = ρσ_Index88;
                     if (is_node_type(obj, AST_Class)) {
                         ans[ρσ_bound_index(obj.name.name, ans)] = obj;
                     }
@@ -14247,7 +14448,7 @@ return this.__repr__();
             });
 
             function scan_for_local_vars(body) {
-                var localvars, seen, opt, option, clause, stmt, is_compound_assign, lhs;
+                var localvars, seen, x, opt, option, clause, stmt, is_compound_assign, lhs;
                 localvars = [];
                 seen = Object.create(null);
                 function push(x) {
@@ -14264,10 +14465,10 @@ return this.__repr__();
 
                 function extend(arr) {
                     var x;
-                    var ρσ_Iter88 = arr;
-                    ρσ_Iter88 = ((typeof ρσ_Iter88[Symbol.iterator] === "function") ? (ρσ_Iter88 instanceof Map ? ρσ_Iter88.keys() : ρσ_Iter88) : Object.keys(ρσ_Iter88));
-                    for (var ρσ_Index88 of ρσ_Iter88) {
-                        x = ρσ_Index88;
+                    var ρσ_Iter89 = arr;
+                    ρσ_Iter89 = ((typeof ρσ_Iter89[Symbol.iterator] === "function") ? (ρσ_Iter89 instanceof Map ? ρσ_Iter89.keys() : ρσ_Iter89) : Object.keys(ρσ_Iter89));
+                    for (var ρσ_Index89 of ρσ_Iter89) {
+                        x = ρσ_Index89;
                         push(x);
                     }
                 };
@@ -14278,10 +14479,10 @@ return this.__repr__();
 
                 function scan_in_array(arr) {
                     var x;
-                    var ρσ_Iter89 = arr;
-                    ρσ_Iter89 = ((typeof ρσ_Iter89[Symbol.iterator] === "function") ? (ρσ_Iter89 instanceof Map ? ρσ_Iter89.keys() : ρσ_Iter89) : Object.keys(ρσ_Iter89));
-                    for (var ρσ_Index89 of ρσ_Iter89) {
-                        x = ρσ_Index89;
+                    var ρσ_Iter90 = arr;
+                    ρσ_Iter90 = ((typeof ρσ_Iter90[Symbol.iterator] === "function") ? (ρσ_Iter90 instanceof Map ? ρσ_Iter90.keys() : ρσ_Iter90) : Object.keys(ρσ_Iter90));
+                    for (var ρσ_Index90 of ρσ_Iter90) {
+                        x = ρσ_Index90;
                         if (is_node_type(x, AST_Seq)) {
                             x = x.to_array();
                         } else if (is_node_type(x, AST_Array)) {
@@ -14321,6 +14522,21 @@ return this.__repr__();
                     __module__ : {value: "parse"}
                 });
 
+                function add_aug_assign_temps(node) {
+                    var temps;
+                    temps = aug_assign_temps(node);
+                    if (temps.obj) {
+                        push(temps.obj);
+                    }
+                    if (temps.key) {
+                        push(temps.key);
+                    }
+                };
+                if (!add_aug_assign_temps.__argnames__) Object.defineProperties(add_aug_assign_temps, {
+                    __argnames__ : {value: ["node"]},
+                    __module__ : {value: "parse"}
+                });
+
                 function add_for_in(stmt) {
                     if (is_node_type(stmt.init, AST_Array)) {
                         push("ρσ_unpack");
@@ -14335,17 +14551,27 @@ return this.__repr__();
                 });
 
                 if (Array.isArray(body)) {
-                    var ρσ_Iter90 = body;
-                    ρσ_Iter90 = ((typeof ρσ_Iter90[Symbol.iterator] === "function") ? (ρσ_Iter90 instanceof Map ? ρσ_Iter90.keys() : ρσ_Iter90) : Object.keys(ρσ_Iter90));
-                    for (var ρσ_Index90 of ρσ_Iter90) {
-                        stmt = ρσ_Index90;
+                    var ρσ_Iter91 = body;
+                    ρσ_Iter91 = ((typeof ρσ_Iter91[Symbol.iterator] === "function") ? (ρσ_Iter91 instanceof Map ? ρσ_Iter91.keys() : ρσ_Iter91) : Object.keys(ρσ_Iter91));
+                    for (var ρσ_Index91 of ρσ_Iter91) {
+                        stmt = ρσ_Index91;
                         if (is_node_type(stmt, AST_Scope)) {
+                            if (is_node_type(stmt, AST_Class)) {
+                                var ρσ_Iter92 = scan_for_local_vars(stmt.statements);
+                                ρσ_Iter92 = ((typeof ρσ_Iter92[Symbol.iterator] === "function") ? (ρσ_Iter92 instanceof Map ? ρσ_Iter92.keys() : ρσ_Iter92) : Object.keys(ρσ_Iter92));
+                                for (var ρσ_Index92 of ρσ_Iter92) {
+                                    x = ρσ_Index92;
+                                    if (x.startsWith("ρσ_")) {
+                                        push(x);
+                                    }
+                                }
+                            }
                             continue;
                         }
-                        var ρσ_Iter91 = [ "body", "alternative", "bcatch", "condition" ];
-                        ρσ_Iter91 = ((typeof ρσ_Iter91[Symbol.iterator] === "function") ? (ρσ_Iter91 instanceof Map ? ρσ_Iter91.keys() : ρσ_Iter91) : Object.keys(ρσ_Iter91));
-                        for (var ρσ_Index91 of ρσ_Iter91) {
-                            option = ρσ_Index91;
+                        var ρσ_Iter93 = [ "body", "alternative", "bcatch", "belse", "bfinally", "condition" ];
+                        ρσ_Iter93 = ((typeof ρσ_Iter93[Symbol.iterator] === "function") ? (ρσ_Iter93 instanceof Map ? ρσ_Iter93.keys() : ρσ_Iter93) : Object.keys(ρσ_Iter93));
+                        for (var ρσ_Index93 of ρσ_Iter93) {
+                            option = ρσ_Index93;
                             opt = stmt[(typeof option === "number" && option < 0) ? stmt.length + option : option];
                             if (opt) {
                                 extend(scan_for_local_vars(opt));
@@ -14360,10 +14586,10 @@ return this.__repr__();
                             extend(scan_for_local_vars(stmt));
                         } else if (is_node_type(stmt, AST_With)) {
                             [push("ρσ_with_exception"), push("ρσ_with_suppress")];
-                            var ρσ_Iter92 = stmt.clauses;
-                            ρσ_Iter92 = ((typeof ρσ_Iter92[Symbol.iterator] === "function") ? (ρσ_Iter92 instanceof Map ? ρσ_Iter92.keys() : ρσ_Iter92) : Object.keys(ρσ_Iter92));
-                            for (var ρσ_Index92 of ρσ_Iter92) {
-                                clause = ρσ_Index92;
+                            var ρσ_Iter94 = stmt.clauses;
+                            ρσ_Iter94 = ((typeof ρσ_Iter94[Symbol.iterator] === "function") ? (ρσ_Iter94 instanceof Map ? ρσ_Iter94.keys() : ρσ_Iter94) : Object.keys(ρσ_Iter94));
+                            for (var ρσ_Index94 of ρσ_Iter94) {
+                                clause = ρσ_Index94;
                                 if (clause.alias) {
                                     push(clause.alias.name);
                                 }
@@ -14378,10 +14604,10 @@ return this.__repr__();
                 } else if (is_node_type(body, AST_Assign)) {
                     if (body.is_chained()) {
                         is_compound_assign = false;
-                        var ρσ_Iter93 = body.traverse_chain()[0];
-                        ρσ_Iter93 = ((typeof ρσ_Iter93[Symbol.iterator] === "function") ? (ρσ_Iter93 instanceof Map ? ρσ_Iter93.keys() : ρσ_Iter93) : Object.keys(ρσ_Iter93));
-                        for (var ρσ_Index93 of ρσ_Iter93) {
-                            lhs = ρσ_Index93;
+                        var ρσ_Iter95 = body.traverse_chain()[0];
+                        ρσ_Iter95 = ((typeof ρσ_Iter95[Symbol.iterator] === "function") ? (ρσ_Iter95 instanceof Map ? ρσ_Iter95.keys() : ρσ_Iter95) : Object.keys(ρσ_Iter95));
+                        for (var ρσ_Index95 of ρσ_Iter95) {
+                            lhs = ρσ_Index95;
                             add_assign_lhs(lhs);
                             if (is_node_type(lhs, AST_Seq) || is_node_type(lhs, AST_Array)) {
                                 is_compound_assign = true;
@@ -14393,10 +14619,13 @@ return this.__repr__();
                         }
                     } else {
                         add_assign_lhs(body.left);
+                        add_aug_assign_temps(body);
                     }
                     if (!is_node_type(body.right, AST_Scope)) {
                         extend(scan_for_local_vars(body.right));
                     }
+                } else if (is_node_type(body, AST_ItemAccess)) {
+                    add_aug_assign_temps(body);
                 } else if (is_node_type(body, AST_ForIn)) {
                     add_for_in(body);
                 }
@@ -14411,25 +14640,25 @@ return this.__repr__();
                 var vardef, opt, option, stmt;
                 vars = [];
                 if (Array.isArray(body)) {
-                    var ρσ_Iter94 = body;
-                    ρσ_Iter94 = ((typeof ρσ_Iter94[Symbol.iterator] === "function") ? (ρσ_Iter94 instanceof Map ? ρσ_Iter94.keys() : ρσ_Iter94) : Object.keys(ρσ_Iter94));
-                    for (var ρσ_Index94 of ρσ_Iter94) {
-                        stmt = ρσ_Index94;
+                    var ρσ_Iter96 = body;
+                    ρσ_Iter96 = ((typeof ρσ_Iter96[Symbol.iterator] === "function") ? (ρσ_Iter96 instanceof Map ? ρσ_Iter96.keys() : ρσ_Iter96) : Object.keys(ρσ_Iter96));
+                    for (var ρσ_Index96 of ρσ_Iter96) {
+                        stmt = ρσ_Index96;
                         if (is_node_type(stmt, AST_Scope)) {
                             continue;
                         }
                         if (is_node_type(stmt, AST_Definitions)) {
-                            var ρσ_Iter95 = stmt.definitions;
-                            ρσ_Iter95 = ((typeof ρσ_Iter95[Symbol.iterator] === "function") ? (ρσ_Iter95 instanceof Map ? ρσ_Iter95.keys() : ρσ_Iter95) : Object.keys(ρσ_Iter95));
-                            for (var ρσ_Index95 of ρσ_Iter95) {
-                                vardef = ρσ_Index95;
+                            var ρσ_Iter97 = stmt.definitions;
+                            ρσ_Iter97 = ((typeof ρσ_Iter97[Symbol.iterator] === "function") ? (ρσ_Iter97 instanceof Map ? ρσ_Iter97.keys() : ρσ_Iter97) : Object.keys(ρσ_Iter97));
+                            for (var ρσ_Index97 of ρσ_Iter97) {
+                                vardef = ρσ_Index97;
                                 vars.push(vardef.name.name);
                             }
                         }
-                        var ρσ_Iter96 = [ "body", "alternative" ];
-                        ρσ_Iter96 = ((typeof ρσ_Iter96[Symbol.iterator] === "function") ? (ρσ_Iter96 instanceof Map ? ρσ_Iter96.keys() : ρσ_Iter96) : Object.keys(ρσ_Iter96));
-                        for (var ρσ_Index96 of ρσ_Iter96) {
-                            option = ρσ_Index96;
+                        var ρσ_Iter98 = [ "body", "alternative", "bcatch", "belse", "bfinally" ];
+                        ρσ_Iter98 = ((typeof ρσ_Iter98[Symbol.iterator] === "function") ? (ρσ_Iter98 instanceof Map ? ρσ_Iter98.keys() : ρσ_Iter98) : Object.keys(ρσ_Iter98));
+                        for (var ρσ_Index98 of ρσ_Iter98) {
+                            option = ρσ_Index98;
                             var vars;
                             opt = stmt[(typeof option === "number" && option < 0) ? stmt.length + option : option];
                             if (opt) {
@@ -14868,6 +15097,7 @@ return this.__repr__();
                         return ρσ_d;
                     }).call(this);
                 }
+                add_provisional_classvars([ init ]);
                 fi_body = await in_loop(statement);
                 return new AST_ForIn((function(){
                     var ρσ_d = Object.create(null);
@@ -14907,8 +15137,8 @@ return this.__repr__();
                     if (has_prop(ERROR_CLASSES, expr.name)) {
                         return ERROR_CLASSES[ρσ_bound_index(expr.name, ERROR_CLASSES)];
                     }
-                    for (var ρσ_Index97 = S.classes.length - 1; ρσ_Index97 > -1; ρσ_Index97-=1) {
-                        s = ρσ_Index97;
+                    for (var ρσ_Index99 = S.classes.length - 1; ρσ_Index99 > -1; ρσ_Index99-=1) {
+                        s = ρσ_Index99;
                         if (has_prop((ρσ_expr_temp = S.classes)[(typeof s === "number" && s < 0) ? ρσ_expr_temp.length + s : s], expr.name)) {
                             return (ρσ_expr_temp = (ρσ_expr_temp = S.classes)[(typeof s === "number" && s < 0) ? ρσ_expr_temp.length + s : s])[ρσ_bound_index(expr.name, ρσ_expr_temp)];
                         }
@@ -14923,8 +15153,8 @@ return this.__repr__();
                         referenced_path.unshift(expr.name);
                         if (len(referenced_path) > 1) {
                             class_name = referenced_path.join(".");
-                            for (var ρσ_Index98 = S.classes.length - 1; ρσ_Index98 > -1; ρσ_Index98-=1) {
-                                s = ρσ_Index98;
+                            for (var ρσ_Index100 = S.classes.length - 1; ρσ_Index100 > -1; ρσ_Index100-=1) {
+                                s = ρσ_Index100;
                                 if (has_prop((ρσ_expr_temp = S.classes)[(typeof s === "number" && s < 0) ? ρσ_expr_temp.length + s : s], class_name)) {
                                     return (ρσ_expr_temp = (ρσ_expr_temp = S.classes)[(typeof s === "number" && s < 0) ? ρσ_expr_temp.length + s : s])[(typeof class_name === "number" && class_name < 0) ? ρσ_expr_temp.length + class_name : class_name];
                                 }
@@ -15017,10 +15247,10 @@ return this.__repr__();
                     }
                     async function safe_stat(base_path) {
                         var st, ρσ_unpack, i, path;
-                        var ρσ_Iter99 = enumerate([ base_path + ".pyj", base_path + "/__init__.pyj" ]);
-                        ρσ_Iter99 = ((typeof ρσ_Iter99[Symbol.iterator] === "function") ? (ρσ_Iter99 instanceof Map ? ρσ_Iter99.keys() : ρσ_Iter99) : Object.keys(ρσ_Iter99));
-                        for (var ρσ_Index99 of ρσ_Iter99) {
-                            ρσ_unpack = ρσ_Index99;
+                        var ρσ_Iter101 = enumerate([ base_path + ".pyj", base_path + "/__init__.pyj" ]);
+                        ρσ_Iter101 = ((typeof ρσ_Iter101[Symbol.iterator] === "function") ? (ρσ_Iter101 instanceof Map ? ρσ_Iter101.keys() : ρσ_Iter101) : Object.keys(ρσ_Iter101));
+                        for (var ρσ_Index101 of ρσ_Iter101) {
+                            ρσ_unpack = ρσ_Index101;
                             i = ρσ_unpack[0];
                             path = ρσ_unpack[1];
                             try {
@@ -15049,10 +15279,10 @@ return this.__repr__();
 
                     file_mtime = filename = prefetched_src = null;
                     modpath = key.replace(/\./g, "/");
-                    var ρσ_Iter100 = import_dirs;
-                    ρσ_Iter100 = ((typeof ρσ_Iter100[Symbol.iterator] === "function") ? (ρσ_Iter100 instanceof Map ? ρσ_Iter100.keys() : ρσ_Iter100) : Object.keys(ρσ_Iter100));
-                    for (var ρσ_Index100 of ρσ_Iter100) {
-                        location = ρσ_Index100;
+                    var ρσ_Iter102 = import_dirs;
+                    ρσ_Iter102 = ((typeof ρσ_Iter102[Symbol.iterator] === "function") ? (ρσ_Iter102 instanceof Map ? ρσ_Iter102.keys() : ρσ_Iter102) : Object.keys(ρσ_Iter102));
+                    for (var ρσ_Index102 of ρσ_Iter102) {
+                        location = ρσ_Index102;
                         if (location) {
                             ρσ_unpack = await safe_stat(location + "/" + modpath);
 ρσ_unpack = ρσ_unpack_asarray(3, ρσ_unpack);
@@ -15095,10 +15325,10 @@ return this.__repr__();
                     }
                     if (cached !== null) {
                         pending = [];
-                        var ρσ_Iter101 = cached.imported_module_ids;
-                        ρσ_Iter101 = ((typeof ρσ_Iter101[Symbol.iterator] === "function") ? (ρσ_Iter101 instanceof Map ? ρσ_Iter101.keys() : ρσ_Iter101) : Object.keys(ρσ_Iter101));
-                        for (var ρσ_Index101 of ρσ_Iter101) {
-                            ikey = ρσ_Index101;
+                        var ρσ_Iter103 = cached.imported_module_ids;
+                        ρσ_Iter103 = ((typeof ρσ_Iter103[Symbol.iterator] === "function") ? (ρσ_Iter103 instanceof Map ? ρσ_Iter103.keys() : ρσ_Iter103) : Object.keys(ρσ_Iter103));
+                        for (var ρσ_Index103 of ρσ_Iter103) {
+                            ikey = ρσ_Index103;
                             if (!has_prop(imported_modules, ikey)) {
                                 pending.push(do_import(ikey, key));
                             }
@@ -15107,10 +15337,10 @@ return this.__repr__();
                             await Promise.all(pending);
                         }
                         classes = Object.create(null);
-                        var ρσ_Iter102 = Object.keys(cached.classes || Object.create(null));
-                        ρσ_Iter102 = ((typeof ρσ_Iter102[Symbol.iterator] === "function") ? (ρσ_Iter102 instanceof Map ? ρσ_Iter102.keys() : ρσ_Iter102) : Object.keys(ρσ_Iter102));
-                        for (var ρσ_Index102 of ρσ_Iter102) {
-                            cname = ρσ_Index102;
+                        var ρσ_Iter104 = Object.keys(cached.classes || Object.create(null));
+                        ρσ_Iter104 = ((typeof ρσ_Iter104[Symbol.iterator] === "function") ? (ρσ_Iter104 instanceof Map ? ρσ_Iter104.keys() : ρσ_Iter104) : Object.keys(ρσ_Iter104));
+                        for (var ρσ_Index104 of ρσ_Iter104) {
+                            cname = ρσ_Index104;
                             ci = (ρσ_expr_temp = cached.classes)[(typeof cname === "number" && cname < 0) ? ρσ_expr_temp.length + cname : cname];
                             classes[(typeof cname === "number" && cname < 0) ? classes.length + cname : cname] = (function(){
                                 var ρσ_d = Object.create(null);
@@ -15184,10 +15414,10 @@ return this.__repr__();
                     }
                 }
                 imported_modules[(typeof key === "number" && key < 0) ? imported_modules.length + key : key].srchash = srchash;
-                var ρσ_Iter103 = Object.keys(imported_modules[(typeof key === "number" && key < 0) ? imported_modules.length + key : key].baselib);
-                ρσ_Iter103 = ((typeof ρσ_Iter103[Symbol.iterator] === "function") ? (ρσ_Iter103 instanceof Map ? ρσ_Iter103.keys() : ρσ_Iter103) : Object.keys(ρσ_Iter103));
-                for (var ρσ_Index103 of ρσ_Iter103) {
-                    bitem = ρσ_Index103;
+                var ρσ_Iter105 = Object.keys(imported_modules[(typeof key === "number" && key < 0) ? imported_modules.length + key : key].baselib);
+                ρσ_Iter105 = ((typeof ρσ_Iter105[Symbol.iterator] === "function") ? (ρσ_Iter105 instanceof Map ? ρσ_Iter105.keys() : ρσ_Iter105) : Object.keys(ρσ_Iter105));
+                for (var ρσ_Index105 of ρσ_Iter105) {
+                    bitem = ρσ_Index105;
                     baselib_items[(typeof bitem === "number" && bitem < 0) ? baselib_items.length + bitem : bitem] = true;
                 }
             };
@@ -15295,10 +15525,10 @@ return this.__repr__();
                         break;
                     }
                 }
-                var ρσ_Iter104 = ans["imports"];
-                ρσ_Iter104 = ((typeof ρσ_Iter104[Symbol.iterator] === "function") ? (ρσ_Iter104 instanceof Map ? ρσ_Iter104.keys() : ρσ_Iter104) : Object.keys(ρσ_Iter104));
-                for (var ρσ_Index104 of ρσ_Iter104) {
-                    imp = ρσ_Index104;
+                var ρσ_Iter106 = ans["imports"];
+                ρσ_Iter106 = ((typeof ρσ_Iter106[Symbol.iterator] === "function") ? (ρσ_Iter106 instanceof Map ? ρσ_Iter106.keys() : ρσ_Iter106) : Object.keys(ρσ_Iter106));
+                for (var ρσ_Index106 of ρσ_Iter106) {
+                    imp = ρσ_Index106;
                     await do_import(imp.key);
                     if (imported_module_ids.indexOf(imp.key) === -1) {
                         imported_module_ids.push(imp.key);
@@ -15312,10 +15542,10 @@ return this.__repr__();
                             next();
                         }
                         exports = Object.create(null);
-                        var ρσ_Iter105 = imported_modules[(typeof key === "number" && key < 0) ? imported_modules.length + key : key].exports;
-                        ρσ_Iter105 = ((typeof ρσ_Iter105[Symbol.iterator] === "function") ? (ρσ_Iter105 instanceof Map ? ρσ_Iter105.keys() : ρσ_Iter105) : Object.keys(ρσ_Iter105));
-                        for (var ρσ_Index105 of ρσ_Iter105) {
-                            symdef = ρσ_Index105;
+                        var ρσ_Iter107 = imported_modules[(typeof key === "number" && key < 0) ? imported_modules.length + key : key].exports;
+                        ρσ_Iter107 = ((typeof ρσ_Iter107[Symbol.iterator] === "function") ? (ρσ_Iter107 instanceof Map ? ρσ_Iter107.keys() : ρσ_Iter107) : Object.keys(ρσ_Iter107));
+                        for (var ρσ_Index107 of ρσ_Iter107) {
+                            symdef = ρσ_Index107;
                             exports[ρσ_bound_index(symdef.name, exports)] = true;
                         }
                         while (true) {
@@ -15341,10 +15571,10 @@ return this.__repr__();
                                 break;
                             }
                         }
-                        var ρσ_Iter106 = argnames;
-                        ρσ_Iter106 = ((typeof ρσ_Iter106[Symbol.iterator] === "function") ? (ρσ_Iter106 instanceof Map ? ρσ_Iter106.keys() : ρσ_Iter106) : Object.keys(ρσ_Iter106));
-                        for (var ρσ_Index106 of ρσ_Iter106) {
-                            argvar = ρσ_Index106;
+                        var ρσ_Iter108 = argnames;
+                        ρσ_Iter108 = ((typeof ρσ_Iter108[Symbol.iterator] === "function") ? (ρσ_Iter108 instanceof Map ? ρσ_Iter108.keys() : ρσ_Iter108) : Object.keys(ρσ_Iter108));
+                        for (var ρσ_Index108 of ρσ_Iter108) {
+                            argvar = ρσ_Index108;
                             obj = classes[ρσ_bound_index(argvar.name, classes)];
                             if (obj) {
                                 key = (argvar.alias) ? argvar.alias.name : argvar.name;
@@ -15358,10 +15588,10 @@ return this.__repr__();
                             }
                         }
                     } else {
-                        var ρσ_Iter107 = Object.keys(classes);
-                        ρσ_Iter107 = ((typeof ρσ_Iter107[Symbol.iterator] === "function") ? (ρσ_Iter107 instanceof Map ? ρσ_Iter107.keys() : ρσ_Iter107) : Object.keys(ρσ_Iter107));
-                        for (var ρσ_Index107 of ρσ_Iter107) {
-                            cname = ρσ_Index107;
+                        var ρσ_Iter109 = Object.keys(classes);
+                        ρσ_Iter109 = ((typeof ρσ_Iter109[Symbol.iterator] === "function") ? (ρσ_Iter109 instanceof Map ? ρσ_Iter109.keys() : ρσ_Iter109) : Object.keys(ρσ_Iter109));
+                        for (var ρσ_Index109 of ρσ_Iter109) {
+                            cname = ρσ_Index109;
                             obj = classes[(typeof cname === "number" && cname < 0) ? classes.length + cname : cname];
                             key = (imp.alias) ? imp.alias.name : imp.key;
                             (ρσ_expr_temp = (ρσ_expr_temp = S.classes)[ρσ_expr_temp.length-1])[ρσ_bound_index(key + "." + obj.name.name, ρσ_expr_temp)] = (function(){
@@ -15424,10 +15654,10 @@ return this.__repr__();
                     var ρσ_anonfunc = function () {
                         var d, decorator;
                         d = [];
-                        var ρσ_Iter108 = S.decorators;
-                        ρσ_Iter108 = ((typeof ρσ_Iter108[Symbol.iterator] === "function") ? (ρσ_Iter108 instanceof Map ? ρσ_Iter108.keys() : ρσ_Iter108) : Object.keys(ρσ_Iter108));
-                        for (var ρσ_Index108 of ρσ_Iter108) {
-                            decorator = ρσ_Index108;
+                        var ρσ_Iter110 = S.decorators;
+                        ρσ_Iter110 = ((typeof ρσ_Iter110[Symbol.iterator] === "function") ? (ρσ_Iter110 instanceof Map ? ρσ_Iter110.keys() : ρσ_Iter110) : Object.keys(ρσ_Iter110));
+                        for (var ρσ_Index110 of ρσ_Iter110) {
+                            decorator = ρσ_Index110;
                             d.push(new AST_Decorator((function(){
                                 var ρσ_d = Object.create(null);
                                 ρσ_d["expression"] = decorator;
@@ -15486,10 +15716,10 @@ return this.__repr__();
                     return ρσ_d;
                 }).call(this));
                 class_details.processing = false;
-                var ρσ_Iter109 = definition.body;
-                ρσ_Iter109 = ((typeof ρσ_Iter109[Symbol.iterator] === "function") ? (ρσ_Iter109 instanceof Map ? ρσ_Iter109.keys() : ρσ_Iter109) : Object.keys(ρσ_Iter109));
-                for (var ρσ_Index109 of ρσ_Iter109) {
-                    stmt = ρσ_Index109;
+                var ρσ_Iter111 = definition.body;
+                ρσ_Iter111 = ((typeof ρσ_Iter111[Symbol.iterator] === "function") ? (ρσ_Iter111 instanceof Map ? ρσ_Iter111.keys() : ρσ_Iter111) : Object.keys(ρσ_Iter111));
+                for (var ρσ_Index111 of ρσ_Iter111) {
+                    stmt = ρσ_Index111;
                     if (is_node_type(stmt, AST_Method)) {
                         if (stmt.is_getter || stmt.is_setter) {
                             descriptor = (ρσ_expr_temp = definition.dynamic_properties)[ρσ_bound_index(stmt.name.name, ρσ_expr_temp)];
@@ -15505,7 +15735,7 @@ return this.__repr__();
                 class_var_names = Object.create(null);
                 function walker() {
                     function visit_node(node, descend) {
-                        var varname;
+                        var targets, varname, lhs;
                         if (is_node_type(node, AST_Method)) {
                             class_var_names[ρσ_bound_index(node.name.name, class_var_names)] = true;
                             return;
@@ -15513,13 +15743,24 @@ return this.__repr__();
                         if (is_node_type(node, AST_Function)) {
                             return;
                         }
-                        if (is_node_type(node, AST_Assign) && is_node_type(node.left, AST_SymbolRef)) {
-                            varname = node.left.name;
-                            if (FORBIDDEN_CLASS_VARS.indexOf(varname) !== -1) {
-                                token_error(node.left.start, varname + " is not allowed as a class variable name");
+                        targets = [];
+                        if (is_node_type(node, AST_Assign)) {
+                            targets = (node.is_chained()) ? node.traverse_chain()[0] : [ node.left ];
+                        } else if (is_node_type(node, AST_ForIn) && !is_node_type(node, AST_ListComprehension)) {
+                            targets = [ node.init ];
+                        }
+                        if (targets.length) {
+                            var ρσ_Iter112 = all_assignment_target_names(targets);
+                            ρσ_Iter112 = ((typeof ρσ_Iter112[Symbol.iterator] === "function") ? (ρσ_Iter112 instanceof Map ? ρσ_Iter112.keys() : ρσ_Iter112) : Object.keys(ρσ_Iter112));
+                            for (var ρσ_Index112 of ρσ_Iter112) {
+                                lhs = ρσ_Index112;
+                                varname = lhs.name;
+                                if (FORBIDDEN_CLASS_VARS.indexOf(varname) !== -1) {
+                                    token_error(lhs.start, varname + " is not allowed as a class variable name");
+                                }
+                                class_var_names[(typeof varname === "number" && varname < 0) ? class_var_names.length + varname : varname] = true;
+                                (ρσ_expr_temp = definition.classvars)[(typeof varname === "number" && varname < 0) ? ρσ_expr_temp.length + varname : varname] = true;
                             }
-                            class_var_names[(typeof varname === "number" && varname < 0) ? class_var_names.length + varname : varname] = true;
-                            (ρσ_expr_temp = definition.classvars)[(typeof varname === "number" && varname < 0) ? ρσ_expr_temp.length + varname : varname] = true;
                         } else if (is_node_type(node, AST_SymbolRef) && has_prop(class_var_names, node.name)) {
                             node.thedef = new AST_SymbolDefun((function(){
                                 var ρσ_d = Object.create(null);
@@ -15543,10 +15784,10 @@ return this.__repr__();
                 });
 
                 visitor = new walker;
-                var ρσ_Iter110 = definition.body;
-                ρσ_Iter110 = ((typeof ρσ_Iter110[Symbol.iterator] === "function") ? (ρσ_Iter110 instanceof Map ? ρσ_Iter110.keys() : ρσ_Iter110) : Object.keys(ρσ_Iter110));
-                for (var ρσ_Index110 of ρσ_Iter110) {
-                    stmt = ρσ_Index110;
+                var ρσ_Iter113 = definition.body;
+                ρσ_Iter113 = ((typeof ρσ_Iter113[Symbol.iterator] === "function") ? (ρσ_Iter113 instanceof Map ? ρσ_Iter113.keys() : ρσ_Iter113) : Object.keys(ρσ_Iter113));
+                for (var ρσ_Index113 of ρσ_Iter113) {
+                    stmt = ρσ_Index113;
                     if (!is_node_type(stmt, AST_Class)) {
                         stmt.walk(visitor);
                         definition.statements.push(stmt);
@@ -15735,10 +15976,10 @@ return this.__repr__();
                     var ρσ_anonfunc = function () {
                         var d, decorator;
                         d = [];
-                        var ρσ_Iter111 = S.decorators;
-                        ρσ_Iter111 = ((typeof ρσ_Iter111[Symbol.iterator] === "function") ? (ρσ_Iter111 instanceof Map ? ρσ_Iter111.keys() : ρσ_Iter111) : Object.keys(ρσ_Iter111));
-                        for (var ρσ_Index111 of ρσ_Iter111) {
-                            decorator = ρσ_Index111;
+                        var ρσ_Iter114 = S.decorators;
+                        ρσ_Iter114 = ((typeof ρσ_Iter114[Symbol.iterator] === "function") ? (ρσ_Iter114 instanceof Map ? ρσ_Iter114.keys() : ρσ_Iter114) : Object.keys(ρσ_Iter114));
+                        for (var ρσ_Index114 of ρσ_Iter114) {
+                            decorator = ρσ_Index114;
                             d.push(new AST_Decorator((function(){
                                 var ρσ_d = Object.create(null);
                                 ρσ_d["expression"] = decorator;
@@ -15824,10 +16065,10 @@ return this.__repr__();
                     baselib_items["yield"] = true;
                 }
                 assignments = scan_for_local_vars(definition.body);
-                for (var ρσ_Index112 = 0; ρσ_Index112 < assignments.length; ρσ_Index112++) {
-                    i = ρσ_Index112;
-                    for (var ρσ_Index113 = 0; ρσ_Index113 < definition.argnames.args.length + 1; ρσ_Index113++) {
-                        j = ρσ_Index113;
+                for (var ρσ_Index115 = 0; ρσ_Index115 < assignments.length; ρσ_Index115++) {
+                    i = ρσ_Index115;
+                    for (var ρσ_Index116 = 0; ρσ_Index116 < definition.argnames.args.length + 1; ρσ_Index116++) {
+                        j = ρσ_Index116;
                         if (j === definition.argnames.args.length) {
                             definition.localvars.push(new_symbol(AST_SymbolVar, assignments[(typeof i === "number" && i < 0) ? assignments.length + i : i]));
                         } else if (j < definition.argnames.args.length && assignments[(typeof i === "number" && i < 0) ? assignments.length + i : i] === (ρσ_expr_temp = definition.argnames.args)[(typeof j === "number" && j < 0) ? ρσ_expr_temp.length + j : j].name) {
@@ -16100,10 +16341,10 @@ return this.__repr__();
                 var defs, vardef;
                 defs = await vardefs(AST_SymbolNonlocal);
                 if (is_global) {
-                    var ρσ_Iter114 = defs;
-                    ρσ_Iter114 = ((typeof ρσ_Iter114[Symbol.iterator] === "function") ? (ρσ_Iter114 instanceof Map ? ρσ_Iter114.keys() : ρσ_Iter114) : Object.keys(ρσ_Iter114));
-                    for (var ρσ_Index114 of ρσ_Iter114) {
-                        vardef = ρσ_Index114;
+                    var ρσ_Iter117 = defs;
+                    ρσ_Iter117 = ((typeof ρσ_Iter117[Symbol.iterator] === "function") ? (ρσ_Iter117 instanceof Map ? ρσ_Iter117.keys() : ρσ_Iter117) : Object.keys(ρσ_Iter117));
+                    for (var ρσ_Index117 of ρσ_Iter117) {
+                        vardef = ρσ_Index117;
                         S.globals.push(vardef.name.name);
                     }
                 }
@@ -16380,10 +16621,10 @@ return this.__repr__();
                 if (func_call) {
                     pargs = [];
                     kwargs = [];
-                    var ρσ_Iter115 = a;
-                    ρσ_Iter115 = ((typeof ρσ_Iter115[Symbol.iterator] === "function") ? (ρσ_Iter115 instanceof Map ? ρσ_Iter115.keys() : ρσ_Iter115) : Object.keys(ρσ_Iter115));
-                    for (var ρσ_Index115 of ρσ_Iter115) {
-                        arg = ρσ_Index115;
+                    var ρσ_Iter118 = a;
+                    ρσ_Iter118 = ((typeof ρσ_Iter118[Symbol.iterator] === "function") ? (ρσ_Iter118 instanceof Map ? ρσ_Iter118.keys() : ρσ_Iter118) : Object.keys(ρσ_Iter118));
+                    for (var ρσ_Index118 of ρσ_Iter118) {
+                        arg = ρσ_Index118;
                         if (is_node_type(arg, AST_Assign)) {
                             kwargs.push([ arg.left, arg.right ]);
                         } else {
@@ -16842,10 +17083,10 @@ return this.__repr__();
                             ρσ_d["is_array"] = false;
                             return ρσ_d;
                         }).call(this)));
-                        var ρσ_Iter116 = slice_bounds;
-                        ρσ_Iter116 = ((typeof ρσ_Iter116[Symbol.iterator] === "function") ? (ρσ_Iter116 instanceof Map ? ρσ_Iter116.keys() : ρσ_Iter116) : Object.keys(ρσ_Iter116));
-                        for (var ρσ_Index116 of ρσ_Iter116) {
-                            _sb = ρσ_Index116;
+                        var ρσ_Iter119 = slice_bounds;
+                        ρσ_Iter119 = ((typeof ρσ_Iter119[Symbol.iterator] === "function") ? (ρσ_Iter119 instanceof Map ? ρσ_Iter119.keys() : ρσ_Iter119) : Object.keys(ρσ_Iter119));
+                        for (var ρσ_Index119 of ρσ_Iter119) {
+                            _sb = ρσ_Index119;
                             _ca.push(new AST_CallArg((function(){
                                 var ρσ_d = Object.create(null);
                                 ρσ_d["value"] = _sb;
@@ -16905,10 +17146,10 @@ return this.__repr__();
                                 ρσ_d["is_array"] = false;
                                 return ρσ_d;
                             }).call(this)));
-                            var ρσ_Iter117 = slice_bounds;
-                            ρσ_Iter117 = ((typeof ρσ_Iter117[Symbol.iterator] === "function") ? (ρσ_Iter117 instanceof Map ? ρσ_Iter117.keys() : ρσ_Iter117) : Object.keys(ρσ_Iter117));
-                            for (var ρσ_Index117 of ρσ_Iter117) {
-                                _sb = ρσ_Index117;
+                            var ρσ_Iter120 = slice_bounds;
+                            ρσ_Iter120 = ((typeof ρσ_Iter120[Symbol.iterator] === "function") ? (ρσ_Iter120 instanceof Map ? ρσ_Iter120.keys() : ρσ_Iter120) : Object.keys(ρσ_Iter120));
+                            for (var ρσ_Index120 of ρσ_Iter120) {
+                                _sb = ρσ_Index120;
                                 _ca2.push(new AST_CallArg((function(){
                                     var ρσ_d = Object.create(null);
                                     ρσ_d["value"] = _sb;
@@ -16937,10 +17178,10 @@ return this.__repr__();
                             }).call(this)), allow_calls);
                         }
                         _ca3 = [];
-                        var ρσ_Iter118 = slice_bounds;
-                        ρσ_Iter118 = ((typeof ρσ_Iter118[Symbol.iterator] === "function") ? (ρσ_Iter118 instanceof Map ? ρσ_Iter118.keys() : ρσ_Iter118) : Object.keys(ρσ_Iter118));
-                        for (var ρσ_Index118 of ρσ_Iter118) {
-                            _sb = ρσ_Index118;
+                        var ρσ_Iter121 = slice_bounds;
+                        ρσ_Iter121 = ((typeof ρσ_Iter121[Symbol.iterator] === "function") ? (ρσ_Iter121 instanceof Map ? ρσ_Iter121.keys() : ρσ_Iter121) : Object.keys(ρσ_Iter121));
+                        for (var ρσ_Index121 of ρσ_Iter121) {
+                            _sb = ρσ_Index121;
                             _ca3.push(new AST_CallArg((function(){
                                 var ρσ_d = Object.create(null);
                                 ρσ_d["value"] = _sb;
@@ -17015,14 +17256,15 @@ return this.__repr__();
             });
 
             async function call_(expr) {
-                var start, prev_parens, call_args, ret, c, funcname, classcall_args, tmp_, jstype_args, args, basic_args;
+                var start, prev_parens, call_args, c, funcname, classcall_args, tmp_, jstype_args, ret, args, basic_args;
                 start = expr.start;
                 prev_parens = S.in_parenthesized_expr;
                 S.in_parenthesized_expr = true;
                 next();
                 if (!expr.parens && get_class_in_scope(expr)) {
                     call_args = await func_call_list();
-                    ret = await subscripts(new AST_New((function(){
+                    S.in_parenthesized_expr = prev_parens;
+                    return await subscripts(new AST_New((function(){
                         var ρσ_d = Object.create(null);
                         ρσ_d["start"] = start;
                         ρσ_d["expression"] = expr;
@@ -17030,8 +17272,6 @@ return this.__repr__();
                         ρσ_d["end"] = prev();
                         return ρσ_d;
                     }).call(this)), true);
-                    S.in_parenthesized_expr = prev_parens;
-                    return ret;
                 } else {
                     if (is_node_type(expr, AST_Dot)) {
                         c = get_class_in_scope(expr.expression);
@@ -17039,7 +17279,8 @@ return this.__repr__();
                     if (c) {
                         funcname = expr;
                         classcall_args = await func_call_list();
-                        ret = await subscripts(new AST_ClassCall((function(){
+                        S.in_parenthesized_expr = prev_parens;
+                        return await subscripts(new AST_ClassCall((function(){
                             var ρσ_d = Object.create(null);
                             ρσ_d["start"] = start;
                             ρσ_d["class"] = expr.expression;
@@ -17049,8 +17290,6 @@ return this.__repr__();
                             ρσ_d["end"] = prev();
                             return ρσ_d;
                         }).call(this)), true);
-                        S.in_parenthesized_expr = prev_parens;
-                        return ret;
                     } else if (is_node_type(expr, AST_SymbolRef)) {
                         tmp_ = expr.name;
                         if (tmp_ === "jstype") {
@@ -17084,7 +17323,8 @@ return this.__repr__();
                         }
                     }
                     basic_args = await func_call_list();
-                    ret = await subscripts(new AST_Call((function(){
+                    S.in_parenthesized_expr = prev_parens;
+                    return await subscripts(new AST_Call((function(){
                         var ρσ_d = Object.create(null);
                         ρσ_d["start"] = start;
                         ρσ_d["expression"] = expr;
@@ -17092,8 +17332,6 @@ return this.__repr__();
                         ρσ_d["end"] = prev();
                         return ρσ_d;
                     }).call(this)), true);
-                    S.in_parenthesized_expr = prev_parens;
-                    return ret;
                 }
             };
             if (!call_.__argnames__) Object.defineProperties(call_, {
@@ -17188,7 +17426,7 @@ return this.__repr__();
             });
 
             async function maybe_unary(allow_calls) {
-                var start, expr, is_parenthesized, ex, val;
+                var start, expr, is_parenthesized, ex, val, right;
                 start = S.token;
                 if (is_("operator", "@")) {
                     if (S.parsing_decorator) {
@@ -17219,6 +17457,19 @@ return this.__repr__();
                     return ex;
                 }
                 val = await expr_atom(allow_calls);
+                if (is_("operator", "**")) {
+                    next();
+                    right = await maybe_unary(true);
+                    val = new AST_Binary((function(){
+                        var ρσ_d = Object.create(null);
+                        ρσ_d["start"] = val.start;
+                        ρσ_d["left"] = val;
+                        ρσ_d["operator"] = "**";
+                        ρσ_d["right"] = right;
+                        ρσ_d["end"] = right.end;
+                        return ρσ_d;
+                    }).call(this));
+                }
                 return val;
             };
             if (!maybe_unary.__argnames__) Object.defineProperties(maybe_unary, {
@@ -17308,33 +17559,35 @@ return this.__repr__();
             });
 
             function create_assign(data) {
-                var ans, class_name, c, lhs;
+                var ans;
                 if (data.right && is_node_type(data.right, AST_Seq) && (is_node_type(data.right.car, AST_Assign) || is_node_type(data.right.cdr, AST_Assign)) && data.operator !== "=") {
                     token_error(data.start, "Invalid assignment operator for chained assignment: " + data.operator);
                 }
                 ans = new AST_Assign(data);
-                if (S.in_class.length && (ρσ_expr_temp = S.in_class)[ρσ_expr_temp.length-1]) {
-                    class_name = (ρσ_expr_temp = S.in_class)[ρσ_expr_temp.length-1];
-                    if (is_node_type(ans.left, AST_SymbolRef) && S.classes.length > 1) {
-                        c = (ρσ_expr_temp = (ρσ_expr_temp = S.classes)[ρσ_expr_temp.length-2])[(typeof class_name === "number" && class_name < 0) ? ρσ_expr_temp.length + class_name : class_name];
-                        if (c) {
-                            if (ans.is_chained()) {
-                                var ρσ_Iter119 = ans.traverse_chain()[0];
-                                ρσ_Iter119 = ((typeof ρσ_Iter119[Symbol.iterator] === "function") ? (ρσ_Iter119 instanceof Map ? ρσ_Iter119.keys() : ρσ_Iter119) : Object.keys(ρσ_Iter119));
-                                for (var ρσ_Index119 of ρσ_Iter119) {
-                                    lhs = ρσ_Index119;
-                                    (ρσ_expr_temp = c.provisional_classvars)[ρσ_bound_index(lhs.name, ρσ_expr_temp)] = true;
-                                }
-                            } else {
-                                (ρσ_expr_temp = c.provisional_classvars)[ρσ_bound_index(ans.left.name, ρσ_expr_temp)] = true;
-                            }
-                        }
-                    }
-                }
+                add_provisional_classvars((ans.is_chained()) ? ans.traverse_chain()[0] : [ ans.left ]);
                 return ans;
             };
             if (!create_assign.__argnames__) Object.defineProperties(create_assign, {
                 __argnames__ : {value: ["data"]},
+                __module__ : {value: "parse"}
+            });
+
+            function add_provisional_classvars(targets) {
+                var c, lhs;
+                if (S.in_class.length && (ρσ_expr_temp = S.in_class)[ρσ_expr_temp.length-1] && S.classes.length > 1) {
+                    c = (ρσ_expr_temp = (ρσ_expr_temp = S.classes)[ρσ_expr_temp.length-2])[ρσ_bound_index((ρσ_expr_temp = S.in_class)[ρσ_expr_temp.length-1], ρσ_expr_temp)];
+                    if (c) {
+                        var ρσ_Iter122 = all_assignment_target_names(targets);
+                        ρσ_Iter122 = ((typeof ρσ_Iter122[Symbol.iterator] === "function") ? (ρσ_Iter122 instanceof Map ? ρσ_Iter122.keys() : ρσ_Iter122) : Object.keys(ρσ_Iter122));
+                        for (var ρσ_Index122 of ρσ_Iter122) {
+                            lhs = ρσ_Index122;
+                            (ρσ_expr_temp = c.provisional_classvars)[ρσ_bound_index(lhs.name, ρσ_expr_temp)] = true;
+                        }
+                    }
+                }
+            };
+            if (!add_provisional_classvars.__argnames__) Object.defineProperties(add_provisional_classvars, {
+                __argnames__ : {value: ["targets"]},
                 __module__ : {value: "parse"}
             });
 
@@ -17546,16 +17799,16 @@ return this.__repr__();
                     __module__ : {value: "parse"}
                 });
 
-                var ρσ_Iter120 = scan_for_local_vars(toplevel.body);
-                ρσ_Iter120 = ((typeof ρσ_Iter120[Symbol.iterator] === "function") ? (ρσ_Iter120 instanceof Map ? ρσ_Iter120.keys() : ρσ_Iter120) : Object.keys(ρσ_Iter120));
-                for (var ρσ_Index120 of ρσ_Iter120) {
-                    item = ρσ_Index120;
+                var ρσ_Iter123 = scan_for_local_vars(toplevel.body);
+                ρσ_Iter123 = ((typeof ρσ_Iter123[Symbol.iterator] === "function") ? (ρσ_Iter123 instanceof Map ? ρσ_Iter123.keys() : ρσ_Iter123) : Object.keys(ρσ_Iter123));
+                for (var ρσ_Index123 of ρσ_Iter123) {
+                    item = ρσ_Index123;
                     add_item(item, true);
                 }
-                var ρσ_Iter121 = scan_for_top_level_callables(toplevel.body);
-                ρσ_Iter121 = ((typeof ρσ_Iter121[Symbol.iterator] === "function") ? (ρσ_Iter121 instanceof Map ? ρσ_Iter121.keys() : ρσ_Iter121) : Object.keys(ρσ_Iter121));
-                for (var ρσ_Index121 of ρσ_Iter121) {
-                    item = ρσ_Index121;
+                var ρσ_Iter124 = scan_for_top_level_callables(toplevel.body);
+                ρσ_Iter124 = ((typeof ρσ_Iter124[Symbol.iterator] === "function") ? (ρσ_Iter124 instanceof Map ? ρσ_Iter124.keys() : ρσ_Iter124) : Object.keys(ρσ_Iter124));
+                for (var ρσ_Index124 of ρσ_Iter124) {
+                    item = ρσ_Index124;
                     add_item(item, false);
                 }
                 toplevel.filename = options.filename;
@@ -17572,10 +17825,10 @@ return this.__repr__();
                 if (options._src_hash && options.filename && module_id !== "__main__") {
                     try {
                         classes_cache = Object.create(null);
-                        var ρσ_Iter122 = Object.keys(toplevel.classes || Object.create(null));
-                        ρσ_Iter122 = ((typeof ρσ_Iter122[Symbol.iterator] === "function") ? (ρσ_Iter122 instanceof Map ? ρσ_Iter122.keys() : ρσ_Iter122) : Object.keys(ρσ_Iter122));
-                        for (var ρσ_Index122 of ρσ_Iter122) {
-                            cname = ρσ_Index122;
+                        var ρσ_Iter125 = Object.keys(toplevel.classes || Object.create(null));
+                        ρσ_Iter125 = ((typeof ρσ_Iter125[Symbol.iterator] === "function") ? (ρσ_Iter125 instanceof Map ? ρσ_Iter125.keys() : ρσ_Iter125) : Object.keys(ρσ_Iter125));
+                        for (var ρσ_Index125 of ρσ_Iter125) {
+                            cname = ρσ_Index125;
                             cls = (ρσ_expr_temp = toplevel.classes)[(typeof cname === "number" && cname < 0) ? ρσ_expr_temp.length + cname : cname];
                             classes_cache[(typeof cname === "number" && cname < 0) ? classes_cache.length + cname : cname] = (function(){
                                 var ρσ_d = Object.create(null);
@@ -17607,18 +17860,18 @@ return this.__repr__();
                             __module__ : {value: "parse"}
                         });
 
-                        var ρσ_Iter123 = toplevel.body;
-                        ρσ_Iter123 = ((typeof ρσ_Iter123[Symbol.iterator] === "function") ? (ρσ_Iter123 instanceof Map ? ρσ_Iter123.keys() : ρσ_Iter123) : Object.keys(ρσ_Iter123));
-                        for (var ρσ_Index123 of ρσ_Iter123) {
-                            idx_stmt = ρσ_Index123;
+                        var ρσ_Iter126 = toplevel.body;
+                        ρσ_Iter126 = ((typeof ρσ_Iter126[Symbol.iterator] === "function") ? (ρσ_Iter126 instanceof Map ? ρσ_Iter126.keys() : ρσ_Iter126) : Object.keys(ρσ_Iter126));
+                        for (var ρσ_Index126 of ρσ_Iter126) {
+                            idx_stmt = ρσ_Index126;
                             if (is_node_type(idx_stmt, AST_Function) || is_node_type(idx_stmt, AST_Class)) {
                                 if (idx_stmt.name) {
                                     idx_pinned = false;
                                     if (idx_stmt.decorators) {
-                                        var ρσ_Iter124 = idx_stmt.decorators;
-                                        ρσ_Iter124 = ((typeof ρσ_Iter124[Symbol.iterator] === "function") ? (ρσ_Iter124 instanceof Map ? ρσ_Iter124.keys() : ρσ_Iter124) : Object.keys(ρσ_Iter124));
-                                        for (var ρσ_Index124 of ρσ_Iter124) {
-                                            idx_dec = ρσ_Index124;
+                                        var ρσ_Iter127 = idx_stmt.decorators;
+                                        ρσ_Iter127 = ((typeof ρσ_Iter127[Symbol.iterator] === "function") ? (ρσ_Iter127 instanceof Map ? ρσ_Iter127.keys() : ρσ_Iter127) : Object.keys(ρσ_Iter127));
+                                        for (var ρσ_Index127 of ρσ_Iter127) {
+                                            idx_dec = ρσ_Index127;
                                             if (idx_dec.expression && is_node_type(idx_dec.expression, AST_SymbolRef) && (idx_dec.expression.name === "no_prune" || typeof idx_dec.expression.name === "object" && ρσ_equals(idx_dec.expression.name, "no_prune"))) {
                                                 idx_pinned = true;
                                                 break;
@@ -17635,15 +17888,15 @@ return this.__repr__();
                                     }).call(this);
                                 }
                             } else if (is_node_type(idx_stmt, AST_Imports)) {
-                                var ρσ_Iter125 = idx_stmt.imports;
-                                ρσ_Iter125 = ((typeof ρσ_Iter125[Symbol.iterator] === "function") ? (ρσ_Iter125 instanceof Map ? ρσ_Iter125.keys() : ρσ_Iter125) : Object.keys(ρσ_Iter125));
-                                for (var ρσ_Index125 of ρσ_Iter125) {
-                                    idx_imp = ρσ_Index125;
+                                var ρσ_Iter128 = idx_stmt.imports;
+                                ρσ_Iter128 = ((typeof ρσ_Iter128[Symbol.iterator] === "function") ? (ρσ_Iter128 instanceof Map ? ρσ_Iter128.keys() : ρσ_Iter128) : Object.keys(ρσ_Iter128));
+                                for (var ρσ_Index128 of ρσ_Iter128) {
+                                    idx_imp = ρσ_Index128;
                                     if (idx_imp.argnames && idx_imp.argnames.length) {
-                                        var ρσ_Iter126 = idx_imp.argnames;
-                                        ρσ_Iter126 = ((typeof ρσ_Iter126[Symbol.iterator] === "function") ? (ρσ_Iter126 instanceof Map ? ρσ_Iter126.keys() : ρσ_Iter126) : Object.keys(ρσ_Iter126));
-                                        for (var ρσ_Index126 of ρσ_Iter126) {
-                                            idx_arg = ρσ_Index126;
+                                        var ρσ_Iter129 = idx_imp.argnames;
+                                        ρσ_Iter129 = ((typeof ρσ_Iter129[Symbol.iterator] === "function") ? (ρσ_Iter129 instanceof Map ? ρσ_Iter129.keys() : ρσ_Iter129) : Object.keys(ρσ_Iter129));
+                                        for (var ρσ_Index129 of ρσ_Iter129) {
+                                            idx_arg = ρσ_Index129;
                                             idx_local = (idx_arg.alias) ? idx_arg.alias.name : idx_arg.name;
                                             idx_import_bindings[(typeof idx_local === "number" && idx_local < 0) ? idx_import_bindings.length + idx_local : idx_local] = (function(){
                                                 var ρσ_d = Object.create(null);
@@ -17765,10 +18018,10 @@ return this.__repr__();
                 ρσ_Result = ρσ_list_constructor(ρσ_Result);
                 return ρσ_Result;
             })();
-            var ρσ_Iter127 = [options.libdir, options.basedir];
-            ρσ_Iter127 = ((typeof ρσ_Iter127[Symbol.iterator] === "function") ? (ρσ_Iter127 instanceof Map ? ρσ_Iter127.keys() : ρσ_Iter127) : Object.keys(ρσ_Iter127));
-            for (var ρσ_Index127 of ρσ_Iter127) {
-                location = ρσ_Index127;
+            var ρσ_Iter130 = [options.libdir, options.basedir];
+            ρσ_Iter130 = ((typeof ρσ_Iter130[Symbol.iterator] === "function") ? (ρσ_Iter130 instanceof Map ? ρσ_Iter130.keys() : ρσ_Iter130) : Object.keys(ρσ_Iter130));
+            for (var ρσ_Index130 of ρσ_Iter130) {
+                location = ρσ_Index130;
                 if (location) {
                     import_dirs.push(location);
                 }
@@ -17859,10 +18112,10 @@ return this.__repr__();
                 return ρσ_d;
             }).call(this);
             if (options.classes) {
-                var ρσ_Iter128 = options.classes;
-                ρσ_Iter128 = ((typeof ρσ_Iter128[Symbol.iterator] === "function") ? (ρσ_Iter128 instanceof Map ? ρσ_Iter128.keys() : ρσ_Iter128) : Object.keys(ρσ_Iter128));
-                for (var ρσ_Index128 of ρσ_Iter128) {
-                    cname = ρσ_Index128;
+                var ρσ_Iter131 = options.classes;
+                ρσ_Iter131 = ((typeof ρσ_Iter131[Symbol.iterator] === "function") ? (ρσ_Iter131 instanceof Map ? ρσ_Iter131.keys() : ρσ_Iter131) : Object.keys(ρσ_Iter131));
+                for (var ρσ_Index131 of ρσ_Iter131) {
+                    cname = ρσ_Index131;
                     obj = (ρσ_expr_temp = options.classes)[(typeof cname === "number" && cname < 0) ? ρσ_expr_temp.length + cname : cname];
                     (ρσ_expr_temp = S.classes[0])[(typeof cname === "number" && cname < 0) ? ρσ_expr_temp.length + cname : cname] = (function(){
                         var ρσ_d = Object.create(null);
@@ -17898,6 +18151,8 @@ return this.__repr__();
         ρσ_modules.parse.compile_time_decorators = compile_time_decorators;
         ρσ_modules.parse.get_compiler_version = get_compiler_version;
         ρσ_modules.parse.static_predicate = static_predicate;
+        ρσ_modules.parse.assignment_target_names = assignment_target_names;
+        ρσ_modules.parse.all_assignment_target_names = all_assignment_target_names;
         ρσ_modules.parse.has_simple_decorator = has_simple_decorator;
         ρσ_modules.parse.has_setter_decorator = has_setter_decorator;
         ρσ_modules.parse.import_waits_reach = import_waits_reach;
@@ -18368,10 +18623,10 @@ return this.__repr__();
                     output.with_block((function() {
                         var ρσ_anonfunc = function () {
                             var stmt;
-                            var ρσ_Iter129 = self.body.body;
-                            ρσ_Iter129 = ((typeof ρσ_Iter129[Symbol.iterator] === "function") ? (ρσ_Iter129 instanceof Map ? ρσ_Iter129.keys() : ρσ_Iter129) : Object.keys(ρσ_Iter129));
-                            for (var ρσ_Index129 of ρσ_Iter129) {
-                                stmt = ρσ_Index129;
+                            var ρσ_Iter132 = self.body.body;
+                            ρσ_Iter132 = ((typeof ρσ_Iter132[Symbol.iterator] === "function") ? (ρσ_Iter132 instanceof Map ? ρσ_Iter132.keys() : ρσ_Iter132) : Object.keys(ρσ_Iter132));
+                            for (var ρσ_Index132 of ρσ_Iter132) {
+                                stmt = ρσ_Index132;
                                 output.indent();
                                 stmt.print(output);
                                 output.newline();
@@ -18600,10 +18855,10 @@ return this.__repr__();
                     var ρσ_unpack, i, def_, p, in_for, avoid_semicolon;
                     output.print(kind);
                     output.space();
-                    var ρσ_Iter130 = enumerate(this.definitions);
-                    ρσ_Iter130 = ((typeof ρσ_Iter130[Symbol.iterator] === "function") ? (ρσ_Iter130 instanceof Map ? ρσ_Iter130.keys() : ρσ_Iter130) : Object.keys(ρσ_Iter130));
-                    for (var ρσ_Index130 of ρσ_Iter130) {
-                        ρσ_unpack = ρσ_Index130;
+                    var ρσ_Iter133 = enumerate(this.definitions);
+                    ρσ_Iter133 = ((typeof ρσ_Iter133[Symbol.iterator] === "function") ? (ρσ_Iter133 instanceof Map ? ρσ_Iter133.keys() : ρσ_Iter133) : Object.keys(ρσ_Iter133));
+                    for (var ρσ_Index133 of ρσ_Iter133) {
+                        ρσ_unpack = ρσ_Index133;
                         i = ρσ_unpack[0];
                         def_ = ρσ_unpack[1];
                         if (i) {
@@ -18848,8 +19103,8 @@ return this.__repr__();
             var t, s, i;
             t = new Uint8Array(128);
             s = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$";
-            for (var ρσ_Index131 = 0; ρσ_Index131 < s.length; ρσ_Index131++) {
-                i = ρσ_Index131;
+            for (var ρσ_Index134 = 0; ρσ_Index134 < s.length; ρσ_Index134++) {
+                i = ρσ_Index134;
                 t[ρσ_bound_index(s.charCodeAt(i), t)] = 1;
             }
             return t;
@@ -19412,10 +19667,10 @@ return this.__repr__();
             if (self._source_map_segments === null) {
                 return;
             }
-            var ρσ_Iter132 = segments;
-            ρσ_Iter132 = ((typeof ρσ_Iter132[Symbol.iterator] === "function") ? (ρσ_Iter132 instanceof Map ? ρσ_Iter132.keys() : ρσ_Iter132) : Object.keys(ρσ_Iter132));
-            for (var ρσ_Index132 of ρσ_Iter132) {
-                seg = ρσ_Index132;
+            var ρσ_Iter135 = segments;
+            ρσ_Iter135 = ((typeof ρσ_Iter135[Symbol.iterator] === "function") ? (ρσ_Iter135 instanceof Map ? ρσ_Iter135.keys() : ρσ_Iter135) : Object.keys(ρσ_Iter135));
+            for (var ρσ_Index135 of ρσ_Iter135) {
+                seg = ρσ_Index135;
                 self._source_map_segments.push([seg[0] + line_offset, seg[1], seg[2], seg[3], seg[4]]);
             }
         };
@@ -19489,10 +19744,10 @@ return this.__repr__();
             exports.SyntaxError = SyntaxError;
             exports.tokenizer = tokenizer;
             ast = ρσ_modules["ast"];
-            var ρσ_Iter133 = ast;
-            ρσ_Iter133 = ((typeof ρσ_Iter133[Symbol.iterator] === "function") ? (ρσ_Iter133 instanceof Map ? ρσ_Iter133.keys() : ρσ_Iter133) : Object.keys(ρσ_Iter133));
-            for (var ρσ_Index133 of ρσ_Iter133) {
-                ast_node = ρσ_Index133;
+            var ρσ_Iter136 = ast;
+            ρσ_Iter136 = ((typeof ρσ_Iter136[Symbol.iterator] === "function") ? (ρσ_Iter136 instanceof Map ? ρσ_Iter136.keys() : ρσ_Iter136) : Object.keys(ρσ_Iter136));
+            for (var ρσ_Index136 of ρσ_Iter136) {
+                ast_node = ρσ_Index136;
                 if (ast_node.substr(0, 4) === "AST_") {
                     exports[(typeof ast_node === "number" && ast_node < 0) ? exports.length + ast_node : ast_node] = ast[(typeof ast_node === "number" && ast_node < 0) ? ast.length + ast_node : ast_node];
                 }
